@@ -1,0 +1,546 @@
+\documentclass[11pt]{article}
+
+\usepackage[letterpaper, margin=1in]{geometry}
+\usepackage{setspace}
+\setstretch{1.0}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{braket}
+\usepackage{array}
+\usepackage{booktabs}
+\usepackage[ruled,vlined,linesnumbered]{algorithm2e}
+\usepackage{cite}
+\usepackage[hidelinks]{hyperref}
+
+\newtheorem{theorem}{Theorem}
+\newtheorem*{inftheorem}{Theorem}
+\newtheorem{lemma}{Lemma}
+\newtheorem{proposition}{Proposition}
+\newtheorem{corollary}{Corollary}
+\theoremstyle{definition}
+\newtheorem{definition}{Definition}
+\newtheorem{remark}{Remark}
+
+\newcommand{\F}{\mathbb{F}}
+\newcommand{\GT}{f_{\mathsf{GT}}}
+\newcommand{\fx}{f_{\oplus}}
+\newcommand{\Mac}{\mathsf{Mac}}
+\newcommand{\EPR}{\ket{\Phi^+}}
+\newcommand{\g}[1]{\ket{g_{#1}}}
+\newcommand{\TD}{\mathrm{TD}}
+\newcommand{\negl}{\mathsf{negl}}
+\newcommand{\leanbreak}{\textunderscore\allowbreak}
+\newcommand{\lean}[1]{{\ttfamily\let\_\leanbreak #1}}
+\emergencystretch=2em
+\newcommand{\QSG}{\mathsf{QShareGen}}
+\newcommand{\SGcl}{\mathsf{ShareGen}^{\mathsf{cl}}}
+\newcommand{\IDEAL}{\mathsf{IDEAL}}
+\newcommand{\REAL}{\mathsf{REAL}}
+\newcommand{\HYB}{\mathsf{HYBRID}}
+\newcommand{\lock}{\mathsf{lock}}
+
+\title{Complete Fairness in Secure Two-Party Computation\\ from Quantum One-Wayness}
+\author{}
+\date{}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Cleve (STOC 1986) showed that complete fairness is impossible in general for two-party computation, but Gordon, Hazay, Katz and Lindell (STOC 2008) proved that some non-trivial functions can be computed with complete fairness. These include Yao's millionaires' problem and, more generally, every function over polynomial-size domains without an embedded XOR, as well as a particular function with an embedded XOR. We study these results against quantum adversaries and with quantum communication. We give protocols in which output shares are exchanged as halves of Bell pairs. We prove that these protocols compute the above functions with complete fairness against quantum polynomial-time adversaries, assuming only that one-way state generators with pure-state outputs exist; quantum-secure one-way functions, in particular, suffice.
+
+Two ingredients may be of independent interest. First, entanglement alone does not authenticate Bell-pair shares: a local Pauli operation on one half maps any Bell state to any other, so a cheating party can change the transmitted output without any detectable disturbance. We restore authenticity with an information-theoretic one-time MAC on the Bell index. The analysis rests on a \emph{Bell twirl lemma}: an arbitrary attack on one half acts on the receiver's measurement outcome as an additive error, and the joint distribution of this error and of the attacker's residual state does not depend on the encoded value. Second, we give explicit straight-line simulators in the standard ideal model with complete fairness. These include the correct default outputs after an early abort; we show that a seemingly natural default admits no simulator. The combinatorial and algebraic core of the proofs is machine-checked in Lean~4.
+\end{abstract}
+\thispagestyle{empty}
+
+\newpage
+\setcounter{tocdepth}{2}
+\tableofcontents
+\thispagestyle{empty}
+\newpage
+\setcounter{page}{1}
+
+%==========================================================================
+\section{Introduction}
+%==========================================================================
+
+In secure two-party computation (2PC), parties $P_1$ and $P_2$ holding inputs $x$ and $y$ wish to compute a function $f(x,y)$ while revealing nothing beyond the output. A desirable property is \emph{complete fairness}: if one party learns the output, so does the other. Cleve~\cite{Cleve86} showed that complete fairness is impossible in general without an honest majority, since even a fair coin toss cannot be realized. For two decades it was believed that no non-trivial function can be computed fairly by two parties. Gordon, Hazay, Katz and Lindell~\cite{Gordon,GK11} (henceforth GHKL) refuted this belief. Every function over polynomial-size domains that does not contain an embedded XOR can be computed with complete fairness, including Yao's millionaires' problem~\cite{Yao}, i.e.\ the greater-than function. So can some functions that do contain an embedded XOR, although such functions require a super-logarithmic number of rounds. Subsequent work characterized the Boolean functions that can be computed with complete fairness~\cite{Asharov14,ABMO15}.
+
+The GHKL protocols follow a two-stage template. First, a share-generation functionality $\mathsf{ShareGen}$, computed by a protocol that is only secure \emph{with abort}, hands each party authenticated shares of a sequence of values. Then the parties reconstruct one value per round, and neither party knows in advance in which round the other learns the output. Classically, $\mathsf{ShareGen}$ is instantiated by general secure computation, which goes through oblivious transfer (OT). OT implies key agreement~\cite{GKMRV00} and therefore cannot be built from one-way functions in a black-box way~\cite{IR89}.
+
+The picture changes once the parties can process and exchange quantum information. Mayers~\cite{DM} and Lo and Chau~\cite{LC} showed that unconditionally secure quantum bit commitment is impossible, and Lo~\cite{Lo} that unconditionally secure (one-sided) two-party quantum computation is impossible. On the other hand, quantum-secure one-way functions suffice for quantum OT and hence for secure computation with abort~\cite{BCKM21,GLSV21}. Even weaker, inherently quantum assumptions suffice as well: one-way state generators~\cite{MY22} imply commitments and secure computation~\cite{KT24}, and EFI pairs suffice for commitments, OT and secure computation (see~\cite{BCQ23}). These assumptions may hold even in worlds without one-way functions~\cite{Kre21}. This raises two questions. Can complete fairness be obtained against quantum adversaries from such assumptions? And can the reconstruction phase use quantum communication without losing security?
+
+\subsection{Our results}
+
+We answer both questions affirmatively for the GHKL function classes. Let $\GT$ denote the greater-than function on domains of size $N$, and let $\fx$ denote the function with an embedded XOR analyzed by GHKL (Section~\ref{sec:functions}).
+
+\begin{inftheorem}[informal; Theorem~\ref{thm:main} and Corollary~\ref{cor:assumptions}]
+Assume that one-way state generators with pure-state outputs exist; quantum-secure one-way functions, in particular, suffice. Then there are protocols that compute $\GT$, every function over polynomial-size domains without an embedded XOR, and $\fx$ with complete fairness against quantum polynomial-time adversaries in the quantum stand-alone model. In these protocols the parties exchange output shares as halves of Bell pairs.
+\end{inftheorem}
+
+Our protocols are quantum analogues of the GHKL protocols in which the dealer's shares are Bell pairs. We obtain them through the following steps; some of them may be of independent interest.
+
+\paragraph{Entanglement does not authenticate; a MAC on the Bell index does.}
+It is tempting to use the correlations of a shared Bell pair as tamper evidence. The receiver of a share measures in the Bell basis and rejects any unexpected outcome. We show that this fails (Lemma~\ref{lem:malleable}, Proposition~\ref{prop:insecure}). A Pauli operation $X^uZ^v$ on one half of $\g{s}$ yields $\g{s\oplus(u,v)}$ up to sign, which is the mechanism of superdense coding~\cite{BW92}. A cheating sender can therefore change the transmitted output deterministically and without detection. Restricting the analysis to an attacker that replaces its half by a fresh qubit misses this attack, because such an attacker produces each Bell outcome with probability $1/4$. We restore authenticity by encoding each transmitted value together with a Wegman--Carter one-time MAC~\cite{WC81} in the Bell indices of $\kappa$ pairs; the receiver holds the key. The analysis rests on a \emph{Bell twirl lemma} (Lemma~\ref{lem:twirl}). Any operation of the sender on its halves, even one entangled with arbitrary side registers, acts on the receiver's Bell outcome as an additive error. The joint distribution of this error and of the sender's residual state does not depend on the encoded index. A forgery is therefore accepted with probability at most $2^{-\kappa}$.
+
+\paragraph{A transport lemma.}
+We define \emph{locked-message protocols}, which capture the GHKL template with ideal authentication. We show that transporting the messages of any such protocol in authenticated Bell pairs preserves security up to $L\cdot 2^{-\kappa}$, where $L$ is the number of messages the corrupted party sends (Lemma~\ref{lem:transport}). The reduction is straight-line and black-box. It lets us inherit the delicate analysis of GHKL for $\fx$, and it isolates a purely combinatorial statement for $\GT$.
+
+\paragraph{Explicit simulators and correct default outputs.}
+For $\GT$ we give explicit straight-line simulators in the standard ideal model with complete fairness (Proposition~\ref{prop:gt-lock}). Each simulator's ideal-world input depends only on information available to it at the time of the query. The default output of an honest $P_1$ whose peer aborts in round $\ell\le i$ must be $f(x_i,y_{\max(\ell-1,1)})$. The seemingly natural rule ``output $1$'' admits no simulator (Remark~\ref{rem:default}).
+
+\paragraph{Removing the dealer.}
+The dealer's quantum output can be produced from a \emph{classical} functionality $\SGcl$, which outputs XOR shares of the Bell indices together with MAC keys. The receiver of each share prepares EPR pairs, and the sender transmits its share by superdense coding. Since $\SGcl$ is classical, any protocol that computes it securely with abort against quantum adversaries can be used. The quantum stand-alone composition theorem of Hallgren, Smith and Song~\cite{HSS11} then yields the result (Theorem~\ref{thm:main}).
+
+\paragraph{Machine-checked core.}
+The combinatorial and algebraic statements behind our proofs are formalized and proved in Lean~4 with Mathlib~\cite{lean4,mathlib}. They are: Bell malleability, the twirl lemma, the MAC bound, the simulator case analysis for $\GT$ (including the counterexample for the naive default), and the correctness and privacy of the AND gadget in our example instantiation (Appendix~\ref{app:lean}).
+
+\paragraph{Scope.}
+We consider classical functions computed with complete fairness and make no claim about fair computation of quantum functionalities. Complete fairness for XOR is equivalent to fair coin tossing. It remains impossible with quantum communication because of Kitaev's lower bound on the bias of strong quantum coin flipping (see~\cite{ABDR04}). The GHKL classes are therefore the natural target. Ben-Or et al.~\cite{Ben} showed that multiparty quantum computation tolerating a dishonest majority is impossible in general; the reason is that, already classically, general functions cannot be computed fairly~\cite{Cleve86}. Our results concern specific functions that can be computed fairly even classically~\cite{Gordon}, and are therefore consistent with theirs. Finally, our protocols use quantum communication but offer no efficiency gain over a classical instantiation of the GHKL template against quantum adversaries. Our aim is to determine what entanglement does and does not provide in this setting, and to base complete fairness on the weakest known assumptions.
+
+\subsection{Related work}
+
+Several quantum protocols for the millionaires' problem and for private comparison have been proposed~\cite{CXNWY,HMG,JWSG,He,LWJ,TLH,YW}. These protocols assume semi-honest parties or a (semi-honest) third party; Yang et al.~\cite{YXJZ} point out attacks when the third party is not loyal. None of them considers malicious parties or fairness. Secure two-party and multiparty evaluation of quantum functionalities against malicious adversaries was studied in~\cite{DNS,DGJMS}, and composable security frameworks against quantum adversaries were given in~\cite{HSS11,unruh10}. Our use of OT follows the line of work showing that quantum OT, and with it secure computation, can be based on one-way functions or weaker quantum assumptions~\cite{CC,DMS,CLS,BCKM21,GLSV21,MY22,KT24,BCQ23}.
+
+\subsection{Organization}
+Section~\ref{sec:prelim} fixes notation and the security model. Section~\ref{sec:auth} develops authenticated Bell-pair shares and the transport lemma. Sections~\ref{sec:gt} and~\ref{sec:xor} give the hybrid-model protocols for $\GT$ and $\fx$. Section~\ref{sec:real} removes the dealer. Deferred proofs, an example instantiation of the classical share-generation step, and a map of the Lean development are in the appendices.
+
+%==========================================================================
+\section{Preliminaries}\label{sec:prelim}
+%==========================================================================
+
+\subsection{Notation}
+We write $[n]=\{1,\dots,n\}$, $\lambda$ for the security parameter, $\negl$ for a negligible function and $\TD$ for trace distance. All registers named $A$ (possibly with indices) belong to the \emph{sender} of a share and all registers named $B$ to its \emph{receiver}. $X$ and $Z$ are the Pauli operators. For $s=(u,v)\in\{0,1\}^2$ let $P_s=X^uZ^v$. For $s=(s_1,\dots,s_\kappa)\in(\{0,1\}^2)^\kappa$ let $P_s=\bigotimes_k P_{s_k}$, and let $\oplus$ denote coordinate-wise XOR.
+
+\paragraph{Bell states.} For $s=(u,v)\in\{0,1\}^2$,
+\[
+\g{s}=\g{u,v}=\tfrac{1}{\sqrt2}\textstyle\sum_{a\in\{0,1\}}(-1)^{va}\ket{a}_A\ket{a\oplus u}_B .
+\]
+Thus $\g{0,0}=\EPR=\tfrac1{\sqrt2}(\ket{00}+\ket{11})$, $\g{0,1}=\tfrac1{\sqrt2}(\ket{00}-\ket{11})$, $\g{1,0}=\tfrac1{\sqrt2}(\ket{01}+\ket{10})$ and $\g{1,1}=\tfrac1{\sqrt2}(\ket{01}-\ket{10})$. A \emph{Bell measurement} of $(A,B)$ is a measurement in this basis. For $s\in(\{0,1\}^2)^\kappa$ we write $\g{s}=\bigotimes_k\g{s_k}_{A_kB_k}$. Equivalently, if $s$ is written as a pair $(x,z)\in\{0,1\}^\kappa\times\{0,1\}^\kappa$, then $\g{s}=2^{-\kappa/2}\sum_{a\in\{0,1\}^\kappa}(-1)^{z\cdot a}\ket{a}_A\ket{a\oplus x}_B$.
+
+\paragraph{Field encoding.} Let $\F=\F_{2^\kappa}$ and fix a public $\F_2$-linear bijection $\iota:\F^2\to(\{0,1\}^2)^\kappa$. In particular $\iota(c+c')=\iota(c)\oplus\iota(c')$, since $\F$ has characteristic~$2$.
+
+\subsection{Security model}\label{sec:model}
+
+We use the quantum stand-alone model of Hallgren, Smith and Song~\cite{HSS11}, a quantum analogue of Canetti's model~\cite{C00}, with static corruption of one party. Honest parties have classical inputs. The adversary $\mathcal A$ is a quantum polynomial-time (QPT) machine. It corrupts $P_c$ at the outset and receives an auxiliary quantum state $\sigma$ on a register $\mathsf{Aux}$, which may be entangled with a reference register $\mathsf R$ that is handed to the distinguisher.
+
+\paragraph{Ideal model with complete fairness.} The honest party sends its input to a trusted party $\mathsf{T}$. The simulator $\mathcal S$ (controlling the corrupted party) sends an input $x'\in X$, or $y'\in Y$ if $P_2$ is corrupted; if it sends an invalid value or nothing, $\mathsf T$ uses a fixed default input. $\mathsf T$ sends $f(x',y)$ (resp.\ $f(x,y')$) to \emph{both} parties. The honest party outputs what it received and $\mathcal S$ outputs an arbitrary quantum state. $\IDEAL^{\mathsf{fair}}_{f,\mathcal S}(x,y,\sigma)$ denotes the joint state of $\mathcal S$'s output, the honest party's output and $\mathsf R$.
+
+\paragraph{Ideal model with abort.} For a (possibly randomized, possibly quantum-output) functionality $g$, $\mathsf T$ computes $g$, sends the corrupted party's output to $\mathcal S$ and then waits for $\mathsf{continue}$ or $\mathsf{abort}$. The honest party receives its output or $\bot$, respectively. We write $\IDEAL^{\mathsf{abort}}_{g,\mathcal S}$.
+
+\paragraph{Real and hybrid models.} $\REAL_{\pi,\mathcal A}(x,y,\sigma)$ is the joint state of $\mathcal A$'s output, the honest party's output and $\mathsf R$ after an execution of $\pi$. In the \emph{$g$-hybrid model} the parties may, in addition, make sequential calls to a trusted party computing $g$ with abort. We write $\HYB^{g}_{\pi,\mathcal A}$.
+
+\begin{definition}\label{def:security}
+A protocol $\pi$ \emph{computes $f$ with complete fairness} (resp.\ \emph{securely computes $g$ with abort}) if for every QPT $\mathcal A$ there is a QPT $\mathcal S$ such that for all $x\in X$, $y\in Y$ and all polynomial-size states $\sigma$ on $\mathsf{Aux}\otimes\mathsf R$, the states $\REAL_{\pi,\mathcal A}(x,y,\sigma)$ and $\IDEAL^{\mathsf{fair}}_{f,\mathcal S}(x,y,\sigma)$ (resp.\ $\IDEAL^{\mathsf{abort}}_{g,\mathcal S}$) are computationally indistinguishable by QPT distinguishers. In a hybrid model we say that $\pi$ is \emph{$\varepsilon$-secure} if the same holds with trace distance at most $\varepsilon$, for every (possibly unbounded) $\mathcal A$, and with $\mathcal S$ running $\mathcal A$ once as a black box with polynomial overhead.
+\end{definition}
+
+\begin{theorem}[Sequential composition~\cite{C00}; quantum stand-alone version~\cite{HSS11}]\label{thm:composition}
+Suppose $\pi$ is $\varepsilon$-secure for $f$ with complete fairness in the $g$-hybrid model with $\varepsilon=\negl(\lambda)$, and $\rho$ securely computes $g$ with abort. Then the composed protocol $\pi^\rho$, in which each call to $g$ is replaced by an execution of $\rho$, computes $f$ with complete fairness.
+\end{theorem}
+
+The composition argument does not depend on the ideal model of the outer function, which is why it applies to complete fairness~\cite{Gordon,GK11}. In the quantum setting two features of Definition~\ref{def:security} are essential. First, the adversary against $\rho$ that the proof builds from $\mathcal A$ receives $\mathcal A$'s \emph{quantum} internal state at the time $\rho$ is invoked as its auxiliary input. Security of $\rho$ must therefore hold for quantum auxiliary inputs that are entangled with a reference system. Second, indistinguishability must hold against QPT distinguishers that hold that reference system. In our protocols $\rho$ is invoked first, before the parties share any entanglement. The abstract replacement step, with these hypotheses made explicit, is mechanized as \lean{Compose.composition}.
+
+\subsection{The functions}\label{sec:functions}
+
+Let $X=\{x_1,\dots,x_N\}$ and $Y=\{y_1,\dots,y_N\}$ with $N=\mathrm{poly}(\lambda)$. The greater-than function is
+\[
+\GT(x_i,y_j)=1 \iff i>j .
+\]
+A function $f$ contains an \emph{embedded XOR} if there are $x,x'\in X$ and $y,y'\in Y$ with $f(x,y)=f(x',y')\neq f(x,y')=f(x',y)$. GHKL proved that every function over polynomial-size domains without an embedded XOR can be computed with complete fairness~\cite{Gordon,GK11}. They also proved this for the following function $\fx$ with an embedded XOR, where $X=\{x_1,x_2,x_3\}$ and $Y=\{y_1,y_2\}$:
+\begin{center}
+\begin{tabular}{c|cc}
+ $\fx$ & $y_1$ & $y_2$\\\hline
+ $x_1$ & 0 & 1\\
+ $x_2$ & 1 & 0\\
+ $x_3$ & 1 & 1
+\end{tabular}
+\end{center}
+
+\subsection{One-time MAC}
+
+For a key $k=(\alpha,\beta)\in\F^2$ and a message $m\in\F$ let $\Mac_k(m)=\alpha m+\beta$~\cite{WC81}.
+
+\begin{lemma}[MAC under additive errors]\label{lem:mac}
+Let $m\in\F$ and let $(\Delta m,\Delta t)\in\F^2$ be jointly distributed with anything else, but independent of the uniformly random key $k$. Then
+\[
+\Pr\big[\Delta m\neq0 \ \wedge\ \Mac_k(m+\Delta m)=\Mac_k(m)+\Delta t\big]\le 2^{-\kappa}.
+\]
+Moreover, if $\Delta m=0$ and $\Delta t\neq0$, the modified pair is never accepted.
+\end{lemma}
+\begin{proof}
+The equation holds if and only if $\alpha\,\Delta m=\Delta t$. For fixed $\Delta m\neq0$ this determines $\alpha$ uniquely, so exactly $|\F|$ of the $|\F|^2$ keys satisfy it. Averaging over $(\Delta m,\Delta t)$ gives the bound. Mechanized as \lean{Auth.mac\_accept\_iff}, \lean{Auth.mac\_forgery\_card}, \lean{Auth.mac\_forgery\_prob} and \lean{Auth.mac\_tag\_only\_rejected}.
+\end{proof}
+
+%==========================================================================
+\section{Authenticated Bell-Pair Shares}\label{sec:auth}
+%==========================================================================
+
+\subsection{Bell shares are malleable}
+
+\begin{lemma}[Pauli action~\cite{BW92}]\label{lem:malleable}
+For all $s,t\in\{0,1\}^2$, $(P_t\otimes I)\g{s}=\pm\g{s\oplus t}$. In particular $(P_c\otimes I)\EPR^{\otimes\kappa}=\pm\g{c}$ for every $c\in(\{0,1\}^2)^\kappa$.
+\end{lemma}
+\begin{proof}
+Direct computation with the formula for $\g{u,v}$. Mechanized as \lean{Auth.malleable}.
+\end{proof}
+
+The lemma shows that the Bell index of a shared pair can be set to any value by the holder of one half. We make the resulting insecurity concrete for $\GT$.
+
+\begin{proposition}[Unauthenticated Bell shares are insecure]\label{prop:insecure}
+Consider any protocol for $\GT$ in which a dealer encodes $P_2$'s output bit $b$ in round $j$ (the index of $P_2$'s input) as $\g{0,b}$, gives the first half to $P_1$ and the second half to $P_2$, and lets $P_2$ output the measured bit after receiving $P_1$'s half. Suppose there is no further authentication. Then there is an adversary corrupting $P_1$ that makes $P_2$ output $1$ with probability $1$ on input $y_N$, whereas $\GT(x',y_N)=0$ for every $x'\in X$. Hence no simulator exists.
+\end{proposition}
+\begin{proof}
+The adversary behaves honestly, except that it applies $Z=P_{(0,1)}$ to its half of the pair delivered in round $N$. If $j=N$, that pair is $\g{0,0}$ because $\GT(x_i,y_N)=0$. By Lemma~\ref{lem:malleable} it becomes $\g{0,1}$, a valid encoding of the output bit $1$, which $P_2$ accepts and outputs. Mechanized as \lean{Auth.z\_flips\_output}.
+\end{proof}
+
+In contrast, an adversary that replaces its half by a fresh qubit causes each of the four Bell outcomes with probability $1/4$ (mechanized as \lean{Bell.fresh\_qubit\_uniform}). Detection bounds derived for that attack therefore say nothing about Pauli attacks.
+
+\subsection{The Bell twirl lemma}
+
+Let $W$ be a register that models everything other than $(A,B)$, including the sender's memory and anything entangled with it. A Kraus operator of an arbitrary operation of the sender is a linear map $K$ from $A\otimes W$ to $A\otimes W'$. For a vector $\ket\omega\in W$ and $e=(e_x,e_z)\in\{0,1\}^\kappa\times\{0,1\}^\kappa$ define the vector
+\[
+C_e(K,\omega)=\sum_{a\in\{0,1\}^\kappa}(-1)^{e_z\cdot a}\,\big(\bra{a}_A\otimes I\big)K\big(\ket{a\oplus e_x}_A\otimes\ket\omega\big)\ \in W'.
+\]
+
+\begin{lemma}[Bell twirl]\label{lem:twirl}
+For all $s=(x,z)$ and $e=(e_x,e_z)$ in $\{0,1\}^\kappa\times\{0,1\}^\kappa$, every $K$ and every $\ket\omega$,
+\[
+\big(\bra{g_{s\oplus e}}_{AB}\otimes I\big)\,(K\otimes I_B)\,\big(\g{s}_{AB}\otimes\ket\omega\big)=(-1)^{z\cdot e_x}\,2^{-\kappa}\,C_e(K,\omega).
+\]
+Consequently, for every operation of the sender on $A\otimes W$ followed by a Bell measurement of $(A,B)$, the joint distribution of the error $e=(\text{outcome})\oplus s$ and of the post-measurement state of $W'$ does not depend on $s$.
+\end{lemma}
+\begin{proof}
+See Appendix~\ref{app:twirl}. The single-pair case ($\kappa=1$), with $W'$ an arbitrary abelian group of amplitudes and hence an arbitrary ancilla, is mechanized as \lean{Auth.twirl}.
+\end{proof}
+
+\subsection{Authenticated Bell encoding}
+
+\begin{algorithm}[h]
+\caption{$\mathsf{AuthBell}$: one authenticated share of $m\in\F$ from sender $S$ to receiver $R$}
+\label{alg:authbell}
+\DontPrintSemicolon
+\textbf{Gen$(m)$} (run by the dealer):\;
+\quad sample $k=(\alpha,\beta)\leftarrow\F^2$; set $c=\iota(m,\Mac_k(m))\in(\{0,1\}^2)^\kappa$\;
+\quad prepare $\g{c}$ on $(A,B)=(A_1B_1,\dots,A_\kappa B_\kappa)$; give $A$ to $S$ and $(B,k)$ to $R$\;
+\textbf{Release} (by $S$): send $A$ to $R$\;
+\textbf{Verify} (by $R$, on receiving a register $A'$):\;
+\quad Bell-measure $(A',B)$ to obtain $c'$; let $(m',t')=\iota^{-1}(c')$\;
+\quad \lIf{$t'=\Mac_k(m')$}{output $m'$}\lElse{output $\bot$ (reject)}
+\end{algorithm}
+
+\begin{lemma}[Properties of $\mathsf{AuthBell}$]\label{lem:authbell}
+\begin{enumerate}
+\item[(a)] \emph{Hiding.} For every $m$, the reduced states of $A$ and of $B$ are maximally mixed.
+\item[(b)] \emph{Simulatable verification.} Let the sender hold $A$ together with a register $W$ whose state may depend on $m$ but not on $k$, apply an arbitrary operation, and return a register $A'$. Let $\mathsf{Real}$ be the joint state of the sender's remaining registers and of $R$'s output. Let $\mathsf{Sim}$ be obtained by running the same sender on the $A$-halves of $\EPR^{\otimes\kappa}$, Bell-measuring the returned register with the $B$-halves to obtain $e$, and outputting $m$ if $e=0$ and $\bot$ otherwise. Then $\TD(\mathsf{Real},\mathsf{Sim})\le2^{-\kappa}$.
+\item[(c)] \emph{Deferred encoding.} Preparing $\g{c}$ is equivalent to preparing $\EPR^{\otimes\kappa}$ and applying $P_c$ to $A$ at any later time before $A$ is released. This holds for any operations applied to $B$ and to other registers in the meantime.
+\end{enumerate}
+\end{lemma}
+\begin{proof}
+See Appendix~\ref{app:authbell}.
+\end{proof}
+
+\subsection{Locked-message protocols and the transport lemma}
+
+\begin{definition}[Locked-message protocols]\label{def:lock}
+A \emph{locked-message dealer} $D$ for $f$ is a randomized functionality that, on inputs $(x,y)$, either returns $\bot$ to both parties (if an input is invalid or missing) or samples a message $m^{(w)}_\ell\in\mathcal M$ for every round $\ell\in[N]$ and every $w\in\{1,2\}$. Here $\mathcal M\subseteq\F$ is a public alphabet. At this point the parties learn nothing about the messages. A \emph{locked-message protocol} $\Pi^\lock$ runs in rounds $\ell=1,\dots,N$, and each round consists of two \emph{slots}. In slot $(1,\ell)$, $P_2$ decides whether to release $m^{(1)}_\ell$, which $D$ then reveals to $P_1$. In slot $(2,\ell)$, $P_1$ decides whether to release $m^{(2)}_\ell$, which $D$ then reveals to $P_2$. Honest parties always release. If a slot is not released, its receiver halts and outputs a default value that depends only on its input, its coins, $\ell$ and the messages revealed so far. Otherwise, after round $N$, each party outputs a value that depends on the same data. $D$ is computed with abort: the corrupted party may cause $D$ to return $\bot$ to the honest party.
+
+The \emph{$\mathsf{AuthBell}$ transport} $\Pi^Q$ of $\Pi^\lock$ is the protocol in the hybrid model of a dealer $QD$. $QD$ computes the same messages and, for every slot, runs $\mathsf{Gen}$ of Algorithm~\ref{alg:authbell} with the slot's sender as $S$ and its receiver as $R$. Releasing a slot means sending its $A$-halves. The receiver runs $\mathsf{Verify}$ and treats $\bot$, or a value outside $\mathcal M$, as ``not released''.
+\end{definition}
+
+\begin{lemma}[Transport]\label{lem:transport}
+Let $\Pi^Q$ be the $\mathsf{AuthBell}$ transport of a locked-message protocol $\Pi^\lock$. For every (possibly unbounded) adversary $\mathcal A$ against $\Pi^Q$ there is an adversary $\mathcal B$ against $\Pi^\lock$ that runs $\mathcal A$ once, straight-line and as a black box, with overhead $\mathrm{poly}(N,\kappa)$. For all inputs and auxiliary states,
+\[
+\TD\big(\HYB^{QD}_{\Pi^Q,\mathcal A},\ \HYB^{D}_{\Pi^\lock,\mathcal B}\big)\ \le\ N\cdot2^{-\kappa}.
+\]
+In particular, if $\Pi^\lock$ is $\varepsilon$-secure with complete fairness, then $\Pi^Q$ is $(\varepsilon+N2^{-\kappa})$-secure.
+\end{lemma}
+\begin{proof}
+See Appendix~\ref{app:transport}.
+\end{proof}
+
+%==========================================================================
+\section{The Millionaires' Problem in the Hybrid Model}\label{sec:gt}
+%==========================================================================
+
+We use the alphabet $\mathcal M=\{0,1,\bot\}\subset\F$, where $\bot$ is a fixed field element different from $0$ and $1$ (we assume $\kappa\ge2$).
+
+\begin{algorithm}[h]
+\caption{$\QSG_{\mathsf{GT}}$ (dealer, computed with abort)}
+\label{alg:qsg-gt}
+\DontPrintSemicolon
+\KwIn{$x_i$ from $P_1$ and $y_j$ from $P_2$}
+\lIf{an input is missing or invalid}{\Return $\bot$ to both parties}
+$b\leftarrow\GT(x_i,y_j)$\;
+\For{$\ell\gets1$ \KwTo $N$}{
+  $m^{(1)}_\ell\leftarrow b$ if $\ell=i$, else $\bot$ \tcp*{for $P_1$, sent by $P_2$}
+  $m^{(2)}_\ell\leftarrow b$ if $\ell=j$, else $\bot$ \tcp*{for $P_2$, sent by $P_1$}
+  run $\mathsf{Gen}(m^{(1)}_\ell)$ with $S=P_2$, $R=P_1$, and $\mathsf{Gen}(m^{(2)}_\ell)$ with $S=P_1$, $R=P_2$\;
+}
+\end{algorithm}
+
+\begin{algorithm}[h]
+\caption{$\Pi_{\mathsf{GT}}$ in the $\QSG_{\mathsf{GT}}$-hybrid model}
+\label{alg:pi-gt}
+\DontPrintSemicolon
+\KwIn{$P_1$ holds $x_i$, $P_2$ holds $y_j$}
+Both parties call $\QSG_{\mathsf{GT}}$. On $\bot$, $P_1$ outputs $\GT(x_i,y_1)$ and $P_2$ outputs $\GT(x_1,y_j)=0$\;
+$\mathit{out}_1,\mathit{out}_2\leftarrow\bot$\;
+\For{$\ell\gets1$ \KwTo $N$}{
+  $P_2$ releases slot $(1,\ell)$; $P_1$ verifies\;
+  \uIf{nothing arrives, $\mathsf{Verify}$ rejects, or $\ell=i$ and the value is not in $\{0,1\}$}{
+     $P_1$ outputs $\mathit{out}_1$ if $\ell>i$, and $\GT(x_i,y_{\max(\ell-1,1)})$ otherwise; halt}
+  \lElseIf{$\ell=i$}{$\mathit{out}_1\leftarrow$ the received value}
+  $P_1$ releases slot $(2,\ell)$; $P_2$ verifies\;
+  \uIf{nothing arrives, $\mathsf{Verify}$ rejects, or $\ell=j$ and the value is not in $\{0,1\}$}{
+     $P_2$ outputs $\mathit{out}_2$ if $\ell>j$, and $\GT(x_\ell,y_j)=0$ otherwise; halt}
+  \lElseIf{$\ell=j$}{$\mathit{out}_2\leftarrow$ the received value}
+}
+$P_1$ outputs $\mathit{out}_1$; $P_2$ outputs $\mathit{out}_2$\;
+\end{algorithm}
+
+$\Pi_{\mathsf{GT}}$ is the $\mathsf{AuthBell}$ transport of a locked-message protocol $\Pi^\lock_{\mathsf{GT}}$ (Definition~\ref{def:lock}). We first analyze $\Pi^\lock_{\mathsf{GT}}$.
+
+\begin{proposition}\label{prop:gt-lock}
+$\Pi^\lock_{\mathsf{GT}}$ computes $\GT$ with complete fairness with error $0$, against arbitrary adversaries, using straight-line black-box simulators.
+\end{proposition}
+\begin{proof}
+\emph{Correctness.} If nobody deviates, $P_1$ sets $\mathit{out}_1=\GT(x_i,y_j)$ in round $i$ and $P_2$ sets $\mathit{out}_2=\GT(x_i,y_j)$ in round $j$ (\lean{correct\_no\_abort}).
+
+\emph{Corrupted $P_1$.} Let $\mathcal B$ be the adversary. The simulator $\mathcal S_1$ runs $\mathcal B$ and acts as follows.
+\begin{enumerate}
+\item If $\mathcal B$ gives an invalid input to $D$ or aborts $D$, then $\mathcal S_1$ sends $x_1$ to $\mathsf T$. The honest $P_2$ then outputs $\GT(x_1,y_j)=0$ in both worlds. Otherwise let $x_{i'}$ be $\mathcal B$'s input to $D$.
+\item For $\ell=1,2,\dots$: in slot $(1,\ell)$, if $\ell=i'$, then $\mathcal S_1$ sends $x_{i'}$ to $\mathsf T$, receives $v$ and reveals $v$ to $\mathcal B$; otherwise it reveals $\bot$. In slot $(2,\ell)$, if $\mathcal B$ withholds and $\mathsf T$ has not yet been queried (i.e.\ $\ell<i'$), then $\mathcal S_1$ sends $x_\ell$ to $\mathsf T$ and halts.
+\item If $\mathcal B$ never withholds, $\mathsf T$ was queried in round $i'$.
+\end{enumerate}
+Let $a\in[N+1]$ be the round in which $\mathcal B$ first withholds, with $a=N+1$ if it never does. In both worlds $\mathcal B$ sees $\bot$ in every revealed slot except slot $(1,i')$, which it sees if and only if $i'\le a$. In that slot it sees $\GT(x_{i'},y_j)$. The honest output in the real world is $0$ if $a\le j$ and $\GT(x_{i'},y_j)$ otherwise. In the ideal world, $\mathcal S_1$'s query is $x_{\min(a,i')}$ in all cases, and it equals $x_{i'}$ whenever $i'\le a$ (\lean{simInput1\_online}). The theorem \lean{fair\_corruptP1} states that, for every $i'$ and $a$ and \emph{every} honest index $j$, the corrupted party's view and the honest output coincide in the two worlds. Since $\mathcal B$'s decision to withhold in round $\ell$ depends only on its view up to that point, and that view has the same distribution in both worlds, an induction over rounds shows that the joint distributions are identical.
+
+\emph{Corrupted $P_2$.} The simulator $\mathcal S_2$ runs $\mathcal B$ and acts as follows.
+\begin{enumerate}
+\item If $\mathcal B$ gives an invalid input to $D$ or aborts it, then $\mathcal S_2$ sends $y_1$ to $\mathsf T$, and the honest $P_1$ outputs $\GT(x_i,y_1)$ in both worlds. Otherwise let $y_{j'}$ be $\mathcal B$'s input.
+\item For $\ell=1,2,\dots$: if $\mathcal B$ withholds slot $(1,\ell)$ and $\mathsf T$ has not been queried (i.e.\ $\ell\le j'$), then $\mathcal S_2$ sends $y_{\max(\ell-1,1)}$ to $\mathsf T$ and halts. In slot $(2,\ell)$, if $\ell=j'$, then $\mathcal S_2$ sends $y_{j'}$ to $\mathsf T$, receives $v$ and reveals it; otherwise it reveals $\bot$.
+\end{enumerate}
+With $a$ as before, $\mathcal B$ learns $\GT(x_i,y_{j'})$ if and only if $j'<a$. The honest $P_1$ outputs $\GT(x_i,y_{\max(a-1,1)})$ if $a\le i$, and $\GT(x_i,y_{j'})$ otherwise. $\mathcal S_2$'s query is $y_{j'}$ if $j'<a$ and $y_{\max(a-1,1)}$ otherwise; it does not depend on $i$ and is fixed by round $j'$ (\lean{simInput2\_online}). The theorem \lean{fair\_corruptP2} proves equality of views and outputs for every $i\in[N]$.
+\end{proof}
+
+\begin{theorem}\label{thm:gt}
+For all $N$ and $\kappa$, $\Pi_{\mathsf{GT}}$ computes $\GT$ with complete fairness in the $\QSG_{\mathsf{GT}}$-hybrid model with statistical error $N\cdot2^{-\kappa}$, against arbitrary adversaries, using straight-line black-box simulators.
+\end{theorem}
+\begin{proof}
+Combine Proposition~\ref{prop:gt-lock} with Lemma~\ref{lem:transport}.
+\end{proof}
+
+\begin{remark}[Default outputs]\label{rem:default}
+The default ``$P_1$ outputs $1$ whenever $P_2$ aborts in a round $\ell\le i$'' looks natural, since $\GT(x_i,y_{\ell-1})=1$ for $2\le\ell\le i$, but it is not simulatable. Take $i=1$, and let a corrupted $P_2$ abort before releasing anything. Then $P_1$ outputs $1$, whereas $\GT(x_1,y')=0$ for every $y'\in Y$ (\lean{naive\_default\_not\_simulatable}). Our rule $\GT(x_i,y_{\max(\ell-1,1)})$ coincides with the convention of GHKL.
+\end{remark}
+
+\begin{remark}[Why the simulator's query must not depend on the honest input]
+A simulator never sees the honest party's input. A proof that exhibits, for each honest input, some ideal-world input reproducing the real outputs therefore does not suffice. The Lean statements \lean{fair\_corruptP1} and \lean{fair\_corruptP2} quantify the honest input \emph{after} the simulator's query is fixed.
+\end{remark}
+
+\begin{corollary}[Functions without an embedded XOR]\label{cor:no-xor}
+Lemma~\ref{lem:transport} applies to every locked-message protocol. GHKL's protocol for a function over polynomial-size domains without an embedded XOR has this form~\cite{GK11}: the dealer fixes one authenticated value per round and direction, and the default outputs depend only on the party's input, the abort round and the values revealed so far. Its $\mathsf{AuthBell}$ transport therefore computes such a function with complete fairness in the corresponding hybrid model, with error $N2^{-\kappa}$ plus the error of the GHKL analysis.
+\end{corollary}
+
+%==========================================================================
+\section{A Function with an Embedded XOR}\label{sec:xor}
+%==========================================================================
+
+Fix $\gamma\in(0,1)$ and a public number of rounds $N=N(\lambda)=\omega(\log\lambda)$. $\mathsf{Geom}(\gamma)$ denotes the number of independent $\gamma$-biased coin flips up to and including the first success.
+
+\begin{algorithm}[h]
+\caption{$\QSG_\oplus$ (dealer, computed with abort)}
+\label{alg:qsg-xor}
+\DontPrintSemicolon
+\KwIn{$x\in X$ from $P_1$, $y\in Y$ from $P_2$}
+\lIf{an input is missing or invalid}{\Return $\bot$ to both parties}
+sample $r\leftarrow\mathsf{Geom}(\gamma)$\;
+\For{$\ell\gets1$ \KwTo $N$}{
+  \uIf{$\ell<r$}{sample $\hat x_\ell\leftarrow X$, $\hat y_\ell\leftarrow Y$ uniformly; $a_\ell\leftarrow\fx(x,\hat y_\ell)$; $b_\ell\leftarrow\fx(\hat x_\ell,y)$}
+  \lElse{$a_\ell\leftarrow b_\ell\leftarrow\fx(x,y)$}
+  run $\mathsf{Gen}(a_\ell)$ with $S=P_2$, $R=P_1$, and $\mathsf{Gen}(b_\ell)$ with $S=P_1$, $R=P_2$\;
+}
+\end{algorithm}
+
+\begin{algorithm}[h]
+\caption{$\Pi_\oplus$ in the $\QSG_\oplus$-hybrid model}
+\label{alg:pi-xor}
+\DontPrintSemicolon
+$P_1$ samples $\hat y_0\leftarrow Y$ and sets $a_0\leftarrow\fx(x,\hat y_0)$; $P_2$ samples $\hat x_0\leftarrow X$ and sets $b_0\leftarrow\fx(\hat x_0,y)$\;
+Both parties call $\QSG_\oplus$. On $\bot$, $P_1$ outputs $a_0$ and $P_2$ outputs $b_0$\;
+\For{$\ell\gets1$ \KwTo $N$}{
+  $P_2$ releases slot $(1,\ell)$; if $P_1$ receives nothing or rejects, it outputs $a_{\ell-1}$ and halts; otherwise it sets $a_\ell$ to the received value\;
+  $P_1$ releases slot $(2,\ell)$; if $P_2$ receives nothing or rejects, it outputs $b_{\ell-1}$ and halts; otherwise it sets $b_\ell$ to the received value\;
+}
+$P_1$ outputs $a_N$; $P_2$ outputs $b_N$\;
+\end{algorithm}
+
+\begin{theorem}\label{thm:xor}
+Let $\gamma=1/5$ and $N=\omega(\log\lambda)$. Then $\Pi_\oplus$ computes $\fx$ with complete fairness in the $\QSG_\oplus$-hybrid model with statistical error $N\cdot2^{-\kappa}+\negl(\lambda)$, using straight-line black-box simulators.
+\end{theorem}
+\begin{proof}
+$\Pi_\oplus$ is the $\mathsf{AuthBell}$ transport of $\Pi^\lock_\oplus$. The latter is the GHKL protocol for $\fx$ with geometric parameter $\alpha=\gamma=1/5$, in which the information-theoretic MACs are replaced by ideal authentication. GHKL prove that this protocol computes $\fx$ with complete fairness in its share-generation hybrid model, up to the (negligible) MAC failure probability and the probability $(1-\gamma)^N$ that $r>N$; their analysis also covers every $\gamma\le1/5$~\cite{Gordon,GK11}. Their simulators run the adversary once, straight-line and as a black box. They only forward the adversary's messages and act on its abort decisions, so they apply unchanged to quantum adversaries with quantum auxiliary input. Lemma~\ref{lem:transport} completes the proof.
+\end{proof}
+
+\begin{remark}[Design constraints]\label{rem:xor-design}
+Three features of $\QSG_\oplus$ are necessary for this analysis.
+\begin{enumerate}
+\item The number of rounds $N$ must be fixed in advance and independent of $r$. For example, if $N=r+d$ with $d\leftarrow\mathsf{Geom}(\gamma)$ independent, then conditioned on $N$ the revelation round $r$ is uniform on $\{1,\dots,N-1\}$. The posterior probability that the current round is the revelation round then grows as the protocol proceeds, which destroys the memorylessness the analysis relies on.
+\item The revelation round must be sampled inside the dealer. A revelation round chosen by a party is known to that party.
+\item $\fx$ must be evaluated inside the dealer. Computing $\fx(x_i,y_j)=[i\neq j]$ as $g(i,j)\vee g(j,i)$ from two greater-than evaluations reveals both bits, and hence the order of $i$ and $j$ (\lean{or\_construction\_leaks\_order}).
+\end{enumerate}
+\end{remark}
+
+%==========================================================================
+\section{Removing the Dealer}\label{sec:real}
+%==========================================================================
+
+The dealers $\QSG_f$ have quantum outputs. By Lemma~\ref{lem:authbell}(c), their quantum part can be generated locally from classical shares, so only a classical functionality needs to be computed securely.
+
+\begin{algorithm}[h]
+\caption{$\SGcl_f$ for $f\in\{\GT,\fx\}$ (classical, computed with abort)}
+\label{alg:sgcl}
+\DontPrintSemicolon
+Compute the messages $m^{(w)}_\ell$ exactly as $\QSG_f$ does\;
+\For{every slot $(w,\ell)$}{
+  sample $k\leftarrow\F^2$; set $c\leftarrow\iota(m^{(w)}_\ell,\Mac_k(m^{(w)}_\ell))$\;
+  sample $\sigma_S\leftarrow(\{0,1\}^2)^\kappa$ uniformly; set $\sigma_R\leftarrow\sigma_S\oplus c$\;
+  give $\sigma_S$ to the slot's sender and $(\sigma_R,k)$ to its receiver\;
+}
+\end{algorithm}
+
+\begin{algorithm}[h]
+\caption{$\pi_f$ in the $\SGcl_f$-hybrid model}
+\label{alg:pi-real}
+\DontPrintSemicolon
+\emph{Share generation.} Call $\SGcl_f$. On $\bot$, output the default of $\Pi_f$ for a dealer abort\;
+\emph{EPR setup.} For every slot, its receiver prepares $\EPR^{\otimes\kappa}$ on $(A,B)$ and sends $A$ to the slot's sender. A party that does not receive all of its halves outputs its dealer-abort default and halts\;
+\emph{Rounds.} Run the rounds of $\Pi_f$, where:\;
+\quad \emph{releasing} a slot with share $\sigma_S$ means applying $P_{\sigma_S}$ to its $A$-halves and sending them;\;
+\quad \emph{verifying} means Bell-measuring the received register with $B$ to obtain $u$, setting $(m',t')\leftarrow\iota^{-1}(u\oplus\sigma_R)$, and accepting $m'$ iff $t'=\Mac_k(m')$\;
+\end{algorithm}
+
+By Lemma~\ref{lem:malleable}, an honest release turns $\EPR^{\otimes\kappa}$ into $\pm\g{\sigma_S}$. The receiver then measures $u=\sigma_S$ and recovers $c=\sigma_S\oplus\sigma_R$; this is superdense coding~\cite{BW92}.
+
+\begin{lemma}[Transport for $\pi_f$]\label{lem:transport-real}
+For every adversary $\mathcal A$ against $\pi_f$ in the $\SGcl_f$-hybrid model there is a straight-line black-box adversary $\mathcal B$ against $\Pi^\lock_f$ such that the two executions are within trace distance $N\cdot2^{-\kappa}$.
+\end{lemma}
+\begin{proof}
+$\mathcal B$ runs $\mathcal A$ and gives it a uniform $\sigma_S$ for every slot that $\mathcal A$ sends, and a uniform $\sigma_R$ and a uniform key $k$ for every slot that $\mathcal A$ receives. These values have the correct joint distribution, since the complementary share is uniform and hidden from $\mathcal A$. In the EPR setup, for each slot sent by $\mathcal A$, $\mathcal B$ prepares $\EPR^{\otimes\kappa}$ and hands $A$ to $\mathcal A$. For each slot received by $\mathcal A$, $\mathcal B$ stores the register $\hat A$ that $\mathcal A$ sends.
+
+When the honest party releases a slot received by $\mathcal A$, $\mathcal B$ obtains $m$ from $D$, computes $c=\iota(m,\Mac_k(m))$, applies $P_{c\oplus\sigma_R}$ to $\hat A$ and sends it. This is exactly the honest sender's action with $\sigma_S=c\oplus\sigma_R$.
+
+When $\mathcal A$ sends a register for a slot it is supposed to release, $\mathcal B$ Bell-measures it together with the stored $B$-halves to obtain $u$ and sets $e=u\oplus\sigma_S$. It releases the slot if $e=0$ and withholds it otherwise. In the real execution the honest receiver computes $u\oplus\sigma_R=c\oplus e$. It accepts the correct message if $e=0$ and rejects otherwise, unless the MAC accepts a modified message. Since $\mathcal A$'s view is independent of the slot's key, Lemma~\ref{lem:mac} bounds the probability of the latter event by $2^{-\kappa}$. A union bound over the at most $N$ slots that $\mathcal A$ sends completes the proof.
+\end{proof}
+
+\begin{theorem}[Main theorem]\label{thm:main}
+Let $f=\GT$, or $f=\fx$ with $\gamma=1/5$ and $N=\omega(\log\lambda)$, and let $\kappa=\lambda$. If $\rho$ securely computes $\SGcl_f$ with abort (Definition~\ref{def:security}), then $\pi_f^\rho$ computes $f$ with complete fairness against QPT adversaries. The same holds, via Corollary~\ref{cor:no-xor}, for every function over polynomial-size domains without an embedded XOR.
+\end{theorem}
+\begin{proof}
+By Lemma~\ref{lem:transport-real} together with Proposition~\ref{prop:gt-lock} (for $\GT$) or the GHKL analysis used in Theorem~\ref{thm:xor} (for $\fx$), $\pi_f$ is $(N2^{-\lambda}+\negl(\lambda))$-secure in the $\SGcl_f$-hybrid model. Its simulators are QPT whenever $\mathcal A$ is, because they are straight-line and black-box with polynomial overhead. Theorem~\ref{thm:composition} completes the proof.
+\end{proof}
+
+\begin{corollary}[Assumptions]\label{cor:assumptions}
+The protocol $\rho$ of Theorem~\ref{thm:main}, and hence complete fairness for the functions above against QPT adversaries, exists under each of the following assumptions:
+\begin{enumerate}
+\item quantum-secure one-way functions~\cite{BCKM21,GLSV21};
+\item one-way state generators with pure-state outputs~\cite{MY22,KT24};
+\item hardness of learning with errors for QPT algorithms, in which case $\rho$ can be a classical protocol~\cite{HSS11}.
+\end{enumerate}
+\end{corollary}
+\begin{proof}
+Each of the cited works yields stand-alone, simulation-based secure computation with abort of arbitrary polynomial-size classical functionalities against QPT adversaries; we apply it to $\SGcl_f$. More generally, any assumption that yields such a $\rho$ suffices; see~\cite{BCQ23} for a discussion of minimal assumptions for secure computation.
+\end{proof}
+
+\begin{remark}
+Our share exchange costs $\kappa$ EPR pairs plus $\kappa$ transmitted qubits per slot. This is no cheaper than sending the $2\kappa$-bit share classically. The quantum transport is not meant to be more efficient: it shows that the GHKL template is compatible with quantum transport, and the analysis clarifies that entanglement provides hiding but not authentication.
+\end{remark}
+
+%==========================================================================
+\section{Conclusion and Open Problems}\label{sec:concl}
+%==========================================================================
+
+We showed that complete fairness for the GHKL function classes can be achieved against quantum adversaries from quantum one-wayness, and that the reconstruction phase can use Bell-pair shares, provided they are authenticated. Entanglement provides hiding but not authentication. Three directions remain open. First, can quantum communication enlarge the class of functions computable with complete fairness beyond the classical characterization~\cite{ABMO15}, or does that characterization persist? Second, can the results be extended to the multiparty setting without an honest majority? Third, is there a meaningful notion of complete fairness for quantum functionalities, whose outputs cannot be copied and revealed round by round?
+
+\bibliographystyle{alphaurl}
+\bibliography{references}
+
+\appendix
+
+%==========================================================================
+\section{Deferred Proofs}\label{app:proofs}
+%==========================================================================
+
+\subsection{Proof of Lemma~\ref{lem:twirl}}\label{app:twirl}
+Write $s=(x,z)$ and $s'=s\oplus e=(x\oplus e_x,z\oplus e_z)$. Then
+\[
+(K\otimes I_B)\big(\g{s}\otimes\ket\omega\big)=2^{-\kappa/2}\sum_{a'}(-1)^{z\cdot a'}\,K\big(\ket{a'}\ket\omega\big)\otimes\ket{a'\oplus x}_B,
+\]
+and $\bra{g_{s'}}=2^{-\kappa/2}\sum_{a,b}(-1)^{(z\oplus e_z)\cdot a}[\,b=a\oplus x\oplus e_x\,]\bra a_A\bra b_B$. The inner product forces $b=a'\oplus x=a\oplus x\oplus e_x$, i.e.\ $a'=a\oplus e_x$. Using $z\cdot(a\oplus e_x)=z\cdot a+z\cdot e_x \pmod 2$ we obtain
+\[
+2^{-\kappa}\sum_a(-1)^{(z\oplus e_z)\cdot a+z\cdot a+z\cdot e_x}\big(\bra a\otimes I\big)K\big(\ket{a\oplus e_x}\ket\omega\big)=(-1)^{z\cdot e_x}2^{-\kappa}C_e(K,\omega).
+\]
+For the consequence, write the sender's operation, after purifying its input state into $W$, with Kraus operators $\{K_r\}$. The probability of outcome $s\oplus e$ is $4^{-\kappa}\sum_r\|C_e(K_r,\omega)\|^2$. The unnormalized post-measurement state of $W'$ is $4^{-\kappa}\sum_r C_e(K_r,\omega)C_e(K_r,\omega)^\dagger$. Both are independent of $s$. \qed
+
+\subsection{Proof of Lemma~\ref{lem:authbell}}\label{app:authbell}
+(a) Each pair is maximally entangled, so each half is maximally mixed.
+
+(c) By Lemma~\ref{lem:malleable}, $(P_c\otimes I)\EPR^{\otimes\kappa}=\pm\g{c}$. The operator $P_c$ acts on $A$ only, so it commutes with every operation on $B$ and on registers other than $A$. As long as $A$ itself is not touched before release, applying $P_c$ at preparation or immediately before release yields the same state.
+
+(b) In $\mathsf{Real}$ the pair is in $\g{c}$ with $c=\iota(m,\Mac_k(m))$. By Lemma~\ref{lem:twirl}, the receiver's outcome is $c\oplus e$, where the joint distribution of $e$ and of the sender's residual state is the same as in $\mathsf{Sim}$, in which the pair is in $\EPR^{\otimes\kappa}=\g{0}$. Couple the two experiments on $(e,\text{residual state})$. If $e=0$, both output $m$. If $e\neq0$, write $\iota^{-1}(e)=(\Delta m,\Delta t)$. The real receiver decodes $(m+\Delta m,\Mac_k(m)+\Delta t)$. If $\Delta m=0$ it rejects, as does $\mathsf{Sim}$. If $\Delta m\neq0$ it accepts with probability at most $2^{-\kappa}$ by Lemma~\ref{lem:mac}. Lemma~\ref{lem:mac} applies because the key is independent of $(e,\text{residual state})$: the latter's distribution does not depend on $c$, and $c$ carries all dependence on $k$. Hence the two experiments differ with probability at most $2^{-\kappa}$. \qed
+
+\subsection{Proof of Lemma~\ref{lem:transport}}\label{app:transport}
+$\mathcal B$ runs $\mathcal A$ and plays $QD$ and the honest party towards it, as follows.
+\begin{itemize}
+\item \emph{Dealer outputs.} If $\mathcal A$'s input to $QD$ is invalid or $\mathcal A$ aborts $QD$, $\mathcal B$ does the same towards $D$. Otherwise, for every slot that $\mathcal A$ receives, $\mathcal B$ prepares $\EPR^{\otimes\kappa}$, gives the $B$-halves and a fresh uniform key $k$ to $\mathcal A$, and keeps the $A$-halves. For every slot that $\mathcal A$ sends, $\mathcal B$ prepares $\EPR^{\otimes\kappa}$, gives the $A$-halves to $\mathcal A$ and keeps the $B$-halves.
+\item \emph{Slots received by $\mathcal A$.} When the honest party releases such a slot in $\Pi^\lock$, $\mathcal B$ learns $m$, computes $c=\iota(m,\Mac_k(m))$, applies $P_c$ to the kept $A$-halves and sends them to $\mathcal A$.
+\item \emph{Slots sent by $\mathcal A$.} If $\mathcal A$ sends nothing, $\mathcal B$ withholds. Otherwise $\mathcal B$ Bell-measures the received register with the kept $B$-halves to obtain $e$. It releases the slot if $e=0$ and withholds it otherwise.
+\item At the end, $\mathcal B$ outputs $\mathcal A$'s output.
+\end{itemize}
+Consider the following hybrids. $H_0$ is the execution of $\Pi^Q$ with $\mathcal A$. In $H_1$, $QD$ prepares $\EPR^{\otimes\kappa}$ for slots received by $\mathcal A$ and applies $P_c$ to the $A$-halves when the honest party releases them. By Lemma~\ref{lem:authbell}(c), $H_1=H_0$. In $H_{1,t}$, the honest receiver's $\mathsf{Verify}$ in the first $t$ slots sent by $\mathcal A$ is replaced by the test ``accept $m$ iff $e=0$''. Here $e$ is obtained by preparing these slots as $\EPR^{\otimes\kappa}$, which is possible because the test does not need $m$. Each step changes the state by at most $2^{-\kappa}$, by Lemma~\ref{lem:authbell}(b) applied with $W$ comprising all other registers. Each slot has its own fresh key, which never enters $\mathcal A$'s view. After at most $N$ steps, the honest party's behavior depends only on whether each slot was released, and on the messages $m$, which can be supplied by $D$. This is the execution of $\Pi^\lock$ with $\mathcal B$. Finally, the simulator for $\Pi^Q$ is the simulator for $\Pi^\lock$ composed with $\mathcal B$, which remains straight-line and black-box. \qed
+
+%==========================================================================
+\section{Example: Evaluating the Greater-Than Circuit with OT}\label{app:gmw}
+%==========================================================================
+
+This appendix illustrates the OT-based evaluation of Boolean circuits~\cite{GMW87} for the greater-than circuit. It is secure against \emph{semi-honest} adversaries given a secure OT. A protocol $\rho$ for Theorem~\ref{thm:main} must evaluate the randomized circuit of $\SGcl_f$, which includes field arithmetic for the MACs, and must be secure against \emph{malicious} adversaries. For this we rely on the generic constructions cited in Corollary~\ref{cor:assumptions}.
+
+\paragraph{Circuit.} For $n$-bit integers $x=x_{n-1}\dots x_0$ and $y=y_{n-1}\dots y_0$,
+\[
+x>y\iff\bigvee_{i=0}^{n-1}\Big(x_i\wedge\neg y_i\wedge\bigwedge_{j=i+1}^{n-1}\neg(x_j\oplus y_j)\Big)
+\]
+(mechanized as \lean{gtCircuit\_iff}).
+
+\paragraph{Shares and local gates.} Every wire value $a$ is shared as $a=a_0\oplus a_1$, with Alice holding $a_0$ and Bob holding $a_1$. XOR gates are evaluated locally. A NOT gate is evaluated by Alice flipping her share.
+
+\paragraph{AND gates.} Let $c=a\wedge b$, so $c=a_0b_0\oplus a_1b_1\oplus a_1b_0\oplus a_0b_1$. The cross terms require OT, and the OT outputs must be \emph{masked}. Bob samples a fresh bit $r$ and acts as OT sender with messages $(r,\ r\oplus a_1)$. Alice uses choice bit $b_0$ and obtains $o_A=r\oplus a_1b_0$. Symmetrically, Alice samples $r'$ and sends $(r',\ r'\oplus a_0)$, and Bob, with choice bit $b_1$, obtains $o_B=r'\oplus a_0b_1$. The new shares are
+\[
+c_0=a_0b_0\oplus o_A\oplus r',\qquad c_1=a_1b_1\oplus o_B\oplus r .
+\]
+Then $c_0\oplus c_1=(a_0\oplus a_1)(b_0\oplus b_1)$ (\lean{and\_masked\_correct}). Each party's OT output is one-time padded, so its distribution is independent of the other party's shares (\lean{and\_masked\_hides}). Without the masks, an OT with messages $(0,a_1)$ hands Alice the bit $a_1\wedge b_0$, which equals Bob's share $a_1$ whenever $b_0=1$ (\lean{and\_gadget\_leaks}). Security of the unmasked gadget therefore does not follow from security of OT.
+
+%==========================================================================
+\section{The Lean Development}\label{app:lean}
+%==========================================================================
+
+The Lean~4 development (supplementary material) builds against Mathlib and contains no \texttt{sorry}. Every listed theorem depends only on the axioms \lean{propext}, \lean{Classical.choice} and \lean{Quot.sound}. % URL for the camera-ready: https://github.com/hridambasu/Quantum-MPC-with-fairness
+\begin{center}
+\small
+\begin{tabular}{p{5.2cm}p{6.6cm}l}
+\toprule
+Statement in this paper & Lean theorem(s) & File\\
+\midrule
+Lemma~\ref{lem:mac} (MAC) & \lean{mac\_accept\_iff}, \lean{mac\_forgery\_card}, \lean{mac\_forgery\_prob}, \lean{mac\_tag\_only\_rejected} & \lean{Auth}\\
+Lemma~\ref{lem:malleable} (Pauli action) & \lean{malleable} & \lean{Auth}\\
+Proposition~\ref{prop:insecure} & \lean{z\_flips\_output} & \lean{Auth}\\
+Lemma~\ref{lem:twirl} (twirl, $\kappa=1$, any ancilla) & \lean{twirl} & \lean{Auth}\\
+Fresh-qubit outcomes are uniform & \lean{fresh\_qubit\_uniform} & \lean{Bell}\\
+Proposition~\ref{prop:gt-lock} & \lean{fair\_corruptP1}, \lean{fair\_corruptP2}, \lean{simInput1\_online}, \lean{simInput2\_online}, \lean{correct\_no\_abort} & \lean{Fairness}\\
+Remark~\ref{rem:default} & \lean{naive\_default\_not\_simulatable} & \lean{Fairness}\\
+Remark~\ref{rem:xor-design}(3) & \lean{or\_construction\_leaks\_order} & \lean{Circuit}\\
+Theorem~\ref{thm:composition} (abstract step) & \lean{composition} & \lean{Compose}\\
+Appendix~\ref{app:gmw} & \lean{gtCircuit\_iff}, \lean{and\_masked\_correct}, \lean{and\_masked\_hides}, \lean{and\_gadget\_leaks} & \lean{Circuit}\\
+\bottomrule
+\end{tabular}
+\end{center}
+The formalization covers the finite combinatorial and linear-algebraic content. Probability-theoretic bookkeeping (couplings, hybrids) and the cited results on secure computation, composition and the GHKL analysis are not formalized.
+
+\end{document}

@@ -1,0 +1,20 @@
+import QMPC
+#print axioms QMPC.fair_corruptP1
+#print axioms QMPC.fair_corruptP2
+#print axioms QMPC.correct_no_abort
+#print axioms QMPC.naive_default_not_simulatable
+#print axioms QMPC.Auth.malleable
+#print axioms QMPC.Auth.z_flips_output
+#print axioms QMPC.Auth.twirl
+#print axioms QMPC.Auth.mac_forgery_card
+#print axioms QMPC.Auth.mac_forgery_prob
+#print axioms QMPC.Auth.mac_tag_only_rejected
+#print axioms QMPC.fresh_qubit_uniform
+#print axioms QMPC.pauliX_g2
+#print axioms QMPC.zz_bell0
+#print axioms QMPC.gtCircuit_iff
+#print axioms QMPC.and_masked_correct
+#print axioms QMPC.and_masked_hides
+#print axioms QMPC.and_gadget_leaks
+#print axioms QMPC.or_construction_leaks_order
+#print axioms QMPC.composition

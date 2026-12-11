@@ -1,0 +1,10 @@
+name = "qmpc"
+defaultTargets = ["QMPC"]
+
+[[require]]
+name = "mathlib"
+git = "https://github.com/leanprover-community/mathlib4"
+rev = "643371581cbd15014ec9188b9d1d58810ff65e69"
+
+[[lean_lib]]
+name = "QMPC"
