@@ -2,7 +2,7 @@
 
 This repository contains:
 
-* `paper/`: the manuscript (`main.tex`, `references.bib`).
+* `paper/`: the full manuscript (`main.tex`, `references.bib`), including all appendices and proofs.
 * `QMPC/`: a Lean 4 + Mathlib development that machine-checks the combinatorial and algebraic core
   of the paper's proofs.
 
@@ -18,26 +18,35 @@ No file contains `sorry`. `QMPC/Axioms.lean` prints the axioms of the main theor
 
 ## Paper items and their Lean counterparts
 
+Names are relative to the namespace `QMPC`.
+
 | Paper item | Lean | File |
 |---|---|---|
-| Lemma 1: one-time MAC under additive errors (forgery ≤ 2^-κ) | `mac_accept_iff`, `mac_forgery_card`, `mac_forgery_prob`, `mac_tag_only_rejected` | `Auth` |
-| Lemma 2: Pauli action on Bell states (superdense coding) | `malleable` | `Auth` |
-| Proposition 1: unauthenticated Bell shares are insecure | `z_flips_output` | `Auth` |
-| Lemma 3: Bell twirl (any attack acts as an index error independent of the encoded value) | `twirl` (κ = 1, arbitrary ancilla) | `Auth` |
-| Fresh-qubit substitution gives each Bell outcome with probability 1/4 | `fresh_qubit_uniform` | `Bell` |
+| Lemma 1: Pauli action on Bell states (superdense coding) | `Auth.malleable` | `Auth` |
+| Proposition 1: unauthenticated Bell shares are insecure | `Auth.z_flips_output`, `pauli_attack_prob_one` | `Auth`, `Bell` |
+| Lemma 2: Bell twirl (any attack acts as an index error independent of the encoded value) | `Auth.twirl` (one pair, arbitrary ancilla) | `Auth` |
+| Lemma 3: AMD bound (at most `d+1` bad values of the randomness) | `amd_bad_keys_le`, `badPoly_eval`, `char_two_three_ne_zero` | `AMD` |
+| Appendix B.1: fresh-qubit substitution gives each Bell outcome with probability 1/4 | `fresh_qubit_uniform` | `Bell` |
 | Proposition 2: straight-line simulators for the millionaires' protocol | `fair_corruptP1`, `fair_corruptP2`, `simInput1_online`, `simInput2_online`, `correct_no_abort` | `Fairness` |
 | Remark 1: the naive default output is not simulatable | `naive_default_not_simulatable` | `Fairness` |
-| Remark 3(3): OR of two comparisons leaks the order | `or_construction_leaks_order` | `Circuit` |
-| Theorem 1: composition (abstract replacement step) | `composition`, `composition_perfect` | `Compose` |
-| Appendix B: greater-than circuit, masked AND gadget | `gtCircuit_iff`, `and_masked_correct`, `and_masked_hides` | `Circuit` |
-| Appendix B: the unmasked AND gadget leaks | `and_gadget_leaks` | `Circuit` |
+| Theorem 4: sequential composition (abstract replacement step) | `composition`, `composition_perfect` | `Compose` |
+| Algorithm 4: garbage-round checks | `p1_garbage_check`, `p2_garbage_check` | `Circuit` |
+| Appendix C: greater-than circuit | `gtCircuit_iff` | `Circuit` |
+| Appendix C: AND gadgets (unmasked gadget leaks; masked gadget is correct and hiding) | `and_gadget_correct`, `and_gadget_leaks`, `and_masked_correct`, `and_masked_hides` | `Circuit` |
+| Remark 5, Appendix D: OR of two comparisons leaks the order | `xorFn_eq_or`, `or_construction_leaks_order` | `Circuit` |
+| Definition 3: input-consistency relation, constraints (C1)–(C6), and its consequence | `Rcons`, `Rcons_consequence` | `Zkp` |
+| Appendix E.2: integer lifting and zero-check | `lift_eq`, `zero_check_sound` | `Zkp` |
+| Theorem 9(b): union bound for the knowledge error | `knowledge_error_arith` | `Zkp` |
+| Appendix A.5: information-theoretic one-time MAC used by GHKL | `Auth.mac_forgery_card`, `Auth.mac_forgery_prob`, `Auth.mac_tag_only_rejected` | `Auth` |
 
 ## Not formalised
 
 The development does not formalise:
 
 * probability-theoretic bookkeeping: couplings, hybrid arguments, trace distance;
+* the general multi-pair case of the twirl lemma;
 * the cited results on quantum OT and secure computation from one-way functions or one-way state
   generators;
-* the Hallgren–Smith–Song composition theorem;
-* the Gordon–Hazay–Katz–Lindell analysis of the embedded-XOR protocol.
+* the Hallgren–Smith–Song composition theorem in its full form;
+* the Gordon–Hazay–Katz–Lindell analysis of the embedded-XOR protocol;
+* the cited properties of the sumcheck protocol and of polynomial commitments.

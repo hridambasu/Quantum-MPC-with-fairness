@@ -8,7 +8,7 @@ import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Push
 
 /-!
-# Greater-than circuit and OT-based AND gadgets (paper, Appendix B and Remark 3)
+# Greater-than circuit, OT-based AND gadgets, garbage-input checks (paper, Section 3.2, Appendices C and D)
 -/
 namespace QMPC
 
@@ -92,7 +92,7 @@ one mask `r` produces it, so its distribution (uniform `r`) does not depend on B
 theorem and_masked_hides (a1 b0 v r : Bool) : xor r (a1 && b0) = v ↔ r = xor v (a1 && b0) := by
   cases a1 <;> cases b0 <;> cases v <;> cases r <;> decide
 
-/-! ### `f = g ∨ g'` for the embedded-XOR function (Remark 3) -/
+/-! ### `f = g ∨ g'` for the embedded-XOR function (Remark 5, Appendix D) -/
 
 def xorFn (i j : ℕ) : Bool := decide (i ≠ j)
 def gtB (i j : ℕ) : Bool := decide (j < i)
@@ -105,5 +105,24 @@ function of `f(i,j)`: it additionally reveals the order of `i` and `j`.  (The pa
 computes `f` inside the share-generation functionality.) -/
 theorem or_construction_leaks_order :
     xorFn 3 1 = xorFn 1 3 ∧ (gtB 3 1, gtB 1 3) ≠ (gtB 1 3, gtB 3 1) := by decide
+
+/-! ### Garbage-input checks (Algorithm 4)
+
+A garbage value lies below the domain (`σ = false`, `s < z₁`) or above it (`σ = true`, `s > z_N`);
+the round's output `f(s, z) = [s > z]` is then fixed by the side, whatever the other party's real
+input `z ∈ [z₁, z_N]` is, so the receiver knows it in advance. -/
+
+def GarbageOK (z1 zN s : ℕ) (σ : Bool) : Prop := if σ then zN < s else s < z1
+def expectedGarbageOut (σ : Bool) : ℕ := if σ then 1 else 0
+
+/-- `P1`'s garbage input against `P2`'s real input `zj ∈ [z₁, z_N]`: `[s > zj]` is the side bit. -/
+theorem p1_garbage_check (z1 zN zj s : ℕ) (σ : Bool) (h1 : z1 ≤ zj) (h2 : zj ≤ zN)
+    (hs : GarbageOK z1 zN s σ) : (if zj < s then 1 else 0) = expectedGarbageOut σ := by
+  unfold GarbageOK at hs; unfold expectedGarbageOut; cases σ <;> simp at hs ⊢ <;> omega
+
+/-- `P2`'s garbage input against `P1`'s real input `zi`: `[zi > s]` is the complement of the side bit. -/
+theorem p2_garbage_check (z1 zN zi s : ℕ) (σ : Bool) (h1 : z1 ≤ zi) (h2 : zi ≤ zN)
+    (hs : GarbageOK z1 zN s σ) : (if s < zi then 1 else 0) = 1 - expectedGarbageOut σ := by
+  unfold GarbageOK at hs; unfold expectedGarbageOut; cases σ <;> simp at hs ⊢ <;> omega
 
 end QMPC

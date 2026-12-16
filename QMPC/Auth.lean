@@ -7,7 +7,7 @@ import Mathlib.Tactic.LinearCombination
 import Mathlib.Tactic.Abel
 
 /-!
-# Authenticated Bell-pair shares (paper, Section 3)
+# Authenticated Bell-pair shares (paper, Section 2.1 and Appendix B.1)
 
 Bell states are indexed by `s = (x, z) : Bool × Bool`:
 `|g_{x,z}⟩ = (X^x Z^z ⊗ I)|Φ⁺⟩` with (unnormalised, integer) amplitudes
@@ -16,7 +16,7 @@ Bell states are indexed by `s = (x, z) : Bool × Bool`:
 
 * `malleable` — a local Pauli on the sender's half maps `g_s` to `± g_{s ⊕ t}`
   (superdense coding).  Hence unauthenticated Bell shares give **no** tamper detection
-  (Lemma 2, Proposition 1).
+  (Lemma 1, Proposition 1).
 * `twirl` — for an *arbitrary* operation of the sender on its half and any ancilla
   (entries of `K` live in an arbitrary abelian group `M`, e.g. the rest of the world's
   Hilbert space), the post-measurement vector for Bell outcome `s ⊕ e` is `± C_e(K)`,
@@ -59,7 +59,7 @@ def amp {M : Type*} [AddCommGroup M] (s' s : Idx) (K : Bool → Bool → M) : M 
 def pauliCoeff {M : Type*} [AddCommGroup M] (e : Idx) (K : Bool → Bool → M) : M :=
   ∑ a : Bool, (if e.2 && a then (-1 : ℤ) else 1) • K a (xor a e.1)
 
-/-- **Bell twirl lemma.** For every encoded index `s` and error `e`, the amplitude of outcome
+/-- **Bell twirl lemma (paper, Lemma 2).** For every encoded index `s` and error `e`, the amplitude of outcome
 `s ⊕ e` is `± C_e(K)`: the distribution of the error *and* the adversary's residual state do not
 depend on `s`. -/
 theorem twirl {M : Type*} [AddCommGroup M] (s e : Idx) (K : Bool → Bool → M) :

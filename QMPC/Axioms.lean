@@ -18,3 +18,12 @@ import QMPC
 #print axioms QMPC.and_gadget_leaks
 #print axioms QMPC.or_construction_leaks_order
 #print axioms QMPC.composition
+#print axioms QMPC.amd_bad_keys_le
+#print axioms QMPC.badPoly_eval
+#print axioms QMPC.char_two_three_ne_zero
+#print axioms QMPC.Rcons_consequence
+#print axioms QMPC.lift_eq
+#print axioms QMPC.zero_check_sound
+#print axioms QMPC.knowledge_error_arith
+#print axioms QMPC.p1_garbage_check
+#print axioms QMPC.p2_garbage_check

@@ -6,7 +6,7 @@ import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.FinCases
 
 /-!
-# Sequential composition, abstract form (paper, Theorem 1)
+# Sequential composition, abstract form (paper, Theorem 4)
 
 State space `S` = joint (adversary ∪ honest) state *at the call to ρ*; `pre` runs `π^ρ` up to the call
 (identical in `π` and `π^ρ`), `post` runs the rest.  `real`/`ideal` are the executions of `ρ` with
